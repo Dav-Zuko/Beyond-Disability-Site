@@ -47,7 +47,7 @@ The design should feel like a community people want to join, not a service desk.
 ## Typography
 - `font-serif`: Playfair Display, for headings and editorial moments.
 - `font-sans`: Geist, for body text and UI.
-- Both load through `next/font` in `app/layout.tsx`.
+- Both load through `next/font` in `app/layout.tsx`. Their variable classes **must stay on `<html>`**, not `<body>`. Tailwind's `--font-sans`/`--font-serif` live on `:root`, and CSS variables only pass down the page. On `<body>`, every font silently falls back to the system font (this happened until Dec 2026).
 - Changing either font is a design decision for David. Propose it with a reason; don't switch on your own.
 - Build hierarchy with size, weight, and spacing before reaching for color or boxes.
 

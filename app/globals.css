@@ -38,14 +38,6 @@ body {
 }
 
 /*
- * Utility class for the serif heading font.
- * Usage: <h1 className="font-serif">
- */
-.font-serif {
-  font-family: var(--font-serif);
-}
-
-/*
  * WordPress content comes as raw HTML (paragraphs, headings, lists, etc.).
  * This "prose" styling ensures that HTML content looks good without
  * needing to add Tailwind classes to every element.

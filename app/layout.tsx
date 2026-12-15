@@ -39,10 +39,13 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en">
-      <body
-        className={`${geistSans.variable} ${playfair.variable} antialiased`}
-      >
+    // The font variable classes go on <html>, not <body>. Tailwind defines
+    // --font-sans / --font-serif on :root (<html>) as var(--font-geist-sans) /
+    // var(--font-playfair). CSS variables only pass DOWN the page, so if the
+    // font variables lived on <body>, :root couldn't see them and every
+    // font would fall back to the system font.
+    <html lang="en" className={`${geistSans.variable} ${playfair.variable}`}>
+      <body className="antialiased">
         <Header />
         <main className="min-h-screen">{children}</main>
         <Footer />
