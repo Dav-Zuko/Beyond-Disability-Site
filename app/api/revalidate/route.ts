@@ -8,21 +8,22 @@
  * 2. When you publish/update/delete content, WordPress sends a POST to:
  *    https://beyonddisabilityclub.com/api/revalidate?secret=YOUR_SECRET&tag=stories
  *
- * 3. This route validates the secret, then calls revalidatePath() to
- *    rebuild the affected pages with fresh data from WordPress.
+ * 3. This route validates the secret, then calls revalidateTag(tag, "max").
+ *    Every page whose fetches carry that tag (see lib/graphql.ts) is marked
+ *    stale.
  *
- * 4. The next visitor sees the updated content immediately.
+ * 4. The next visitor still gets the old page instantly while a fresh one
+ *    builds in the background. The visitor after that sees the update.
  *
- * WHY revalidatePath instead of revalidateTag:
- * Next.js 16 changed the revalidateTag API. revalidatePath is simpler —
- * it directly says "rebuild this page." We map each content type to
- * the pages it affects:
+ * WHY revalidateTag(tag, "max") instead of revalidatePath:
+ * - revalidatePath THROWS AWAY the cached page. If WordPress is down at that
+ *   moment, visitors get a bare "Internal Server Error" until it's back.
+ * - revalidateTag with the "max" profile is stale-while-revalidate: the old
+ *   page stays up until a new one builds successfully.
+ * - Tags follow the DATA, not a hand-written list of paths, so every page
+ *   using story data (/, /stories, every /stories/[slug]) refreshes together.
  *
- * - "stories"   → rebuilds / (homepage) and /stories
- * - "events"    → rebuilds / (homepage)
- * - "resources" → rebuilds /resources
- * - "team"      → rebuilds /about
- * - "all"       → rebuilds everything
+ * Tags: "stories", "events", "resources", "team", or "all" (everything).
  *
  * EXAMPLE WEBHOOK URLS to configure in WordPress:
  * - Story changed:    POST https://beyonddisabilityclub.com/api/revalidate?secret=xxx&tag=stories
@@ -32,18 +33,11 @@
  * - Everything:       POST https://beyonddisabilityclub.com/api/revalidate?secret=xxx&tag=all
  */
 
-import { revalidatePath } from "next/cache";
+import { revalidateTag } from "next/cache";
 import { NextRequest, NextResponse } from "next/server";
+import { ALL_CONTENT_TAG, CONTENT_TAGS } from "@/lib/graphql";
 
-// Maps content types to the pages they affect
-const TAG_TO_PATHS: Record<string, string[]> = {
-  stories: ["/", "/stories"],
-  events: ["/"],
-  resources: ["/resources"],
-  team: ["/about"],
-};
-
-const VALID_TAGS = ["stories", "events", "resources", "team", "all"];
+const VALID_TAGS = [...CONTENT_TAGS, "all"];
 
 export async function POST(request: NextRequest) {
   const secret = request.nextUrl.searchParams.get("secret");
@@ -62,25 +56,15 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  // ── Revalidate affected paths ──
-  const revalidatedPaths: string[] = [];
-
-  if (tag === "all") {
-    // Nuclear option: rebuild the entire site layout (affects all pages)
-    revalidatePath("/", "layout");
-    revalidatedPaths.push("/ (layout — all pages)");
-  } else {
-    const paths = TAG_TO_PATHS[tag] ?? [];
-    for (const path of paths) {
-      revalidatePath(path);
-      revalidatedPaths.push(path);
-    }
-  }
+  // ── Mark tagged data stale (stale-while-revalidate) ──
+  // "all" maps to the tag every fetch carries.
+  const cacheTag = tag === "all" ? ALL_CONTENT_TAG : tag;
+  revalidateTag(cacheTag, "max");
 
   return NextResponse.json({
     revalidated: true,
     tag,
-    paths: revalidatedPaths,
+    cacheTag,
     now: Date.now(),
   });
 }
