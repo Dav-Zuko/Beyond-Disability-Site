@@ -120,10 +120,16 @@ export const GET_RECENT_STORIES = `
 
 // ─── EVENTS ─────────────────────────────────────────────
 
-/** Get all upcoming events */
+/**
+ * Get events for the homepage "Upcoming Events" section.
+ *
+ * WPGraphQL can only sort by built-in fields (like publish DATE), not by the
+ * ACF eventDate. So we fetch up to 100 (WPGraphQL's default max per request)
+ * and filter + sort by eventDate in code: see getUpcomingEvents in lib/events.ts.
+ */
 export const GET_ALL_EVENTS = `
   query GetAllEvents {
-    events(first: 10, where: { orderby: { field: DATE, order: ASC } }) {
+    events(first: 100, where: { orderby: { field: DATE, order: ASC } }) {
       nodes {
         title
         slug

@@ -10,81 +10,21 @@ import { fetchGraphQL } from "@/lib/graphql";
 import { GET_ALL_STORIES } from "@/lib/queries";
 import type { Story } from "@/lib/types";
 import HeroBanner from "@/components/HeroBanner";
+import EmptyState from "@/components/EmptyState";
 import StoryList from "@/components/StoryList";
 
-// ── Placeholder stories ──
-const placeholderStories: Story[] = [
-  {
-    title: "Breaking Barriers: How Our Club Changed My College Experience",
-    slug: "breaking-barriers",
-    date: "2025-03-18T00:00:00",
-    content: "",
-    featuredImage: null,
-    storyFields: {
-      storyCategory: "Inspiration",
-      storyAuthorName: "Sarah Martinez",
-      storyExcerpt:
-        "When I first arrived at GCSC, I felt overwhelmed by the challenges ahead. Finding the Beyond Disability Club was a turning point in my college journey...",
-      storyFeatured: true,
-    },
-  },
-  {
-    title: "Navigating Campus Life with Confidence",
-    slug: "navigating-campus-life",
-    date: "2025-03-15T00:00:00",
-    content: "",
-    featuredImage: null,
-    storyFields: {
-      storyCategory: "Tips",
-      storyAuthorName: "Emily Rodriguez",
-      storyExcerpt:
-        "The peer mentorship program helped me build independence and succeed academically. Here's how connecting with other students made all the difference...",
-      storyFeatured: false,
-    },
-  },
-  {
-    title: "Technology Tools That Make a Difference",
-    slug: "technology-tools",
-    date: "2025-03-10T00:00:00",
-    content: "",
-    featuredImage: null,
-    storyFields: {
-      storyCategory: "Resources",
-      storyAuthorName: "Marcus Thompson",
-      storyExcerpt:
-        "Explore the assistive technologies available to students and how they enhance learning experiences.",
-      storyFeatured: false,
-    },
-  },
-  {
-    title: "From Student to Advocate",
-    slug: "student-to-advocate",
-    date: "2025-03-05T00:00:00",
-    content: "",
-    featuredImage: null,
-    storyFields: {
-      storyCategory: "Community",
-      storyAuthorName: "Jessica Chen",
-      storyExcerpt:
-        "Learn how club members are making an impact by raising awareness and promoting inclusion on campus.",
-      storyFeatured: false,
-    },
-  },
-];
-
 export default async function StoriesPage() {
-  let stories: Story[] = [];
+  // ── Fetch stories from WordPress ──
+  // No try/catch on purpose. If WordPress is down, this throws, and Next.js
+  // keeps serving the last good version of this page (see app/about/page.tsx).
+  const data = await fetchGraphQL<{ allStory: { nodes: Story[] } | null }>(
+    GET_ALL_STORIES,
+    {},
+    ["stories"]
+  );
 
-  try {
-    const data = await fetchGraphQL<{ allStory: { nodes: Story[] } }>(
-      GET_ALL_STORIES
-    );
-    stories = data.allStory.nodes;
-  } catch {
-    // WordPress CPT not set up yet — will show placeholders
-  }
-
-  const displayStories = stories.length > 0 ? stories : placeholderStories;
+  // WordPress answered but has no stories published → empty state below.
+  const stories = data.allStory?.nodes ?? [];
 
   return (
     <>
@@ -94,7 +34,17 @@ export default async function StoriesPage() {
       />
 
       <section className="mx-auto max-w-7xl px-6 py-16">
-        <StoryList stories={displayStories} />
+        {stories.length > 0 ? (
+          <StoryList stories={stories} />
+        ) : (
+          // Page-level empty state: nothing posted at all. Showing the category
+          // sidebar here would wrongly suggest only one category is empty.
+          <EmptyState
+            title="No stories posted yet"
+            message="Student stories will appear here once they're published. In the meantime, see what the club is up to."
+            action={{ href: "/events", label: "See the club calendar" }}
+          />
+        )}
       </section>
     </>
   );
