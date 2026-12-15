@@ -48,7 +48,9 @@ export default async function EventsPage() {
 
   try {
     const data = await fetchGraphQL<{ events: { nodes: Event[] } }>(
-      GET_ALL_EVENTS_FULL
+      GET_ALL_EVENTS_FULL,
+      {},
+      ["events"]
     );
     allEvents = data.events.nodes;
   } catch {

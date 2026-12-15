@@ -17,58 +17,22 @@ import { fetchGraphQL } from "@/lib/graphql";
 import { GET_TEAM_MEMBERS } from "@/lib/queries";
 import type { TeamMember } from "@/lib/types";
 import HeroBanner from "@/components/HeroBanner";
+import EmptyState from "@/components/EmptyState";
 import ValueCard from "@/components/ValueCard";
 import TeamMemberCard from "@/components/TeamMemberCard";
 
-// ── Placeholder team members (shown until WordPress CPT is set up) ──
-const placeholderMembers: TeamMember[] = [
-  {
-    title: "Alex Johnson",
-    slug: "alex-johnson",
-    featuredImage: null,
-    teamMemberFields: {
-      memberRole: "Club President",
-      memberBio:
-        "Senior majoring in Psychology, passionate about accessibility advocacy.",
-    },
-  },
-  {
-    title: "Maria Santos",
-    slug: "maria-santos",
-    featuredImage: null,
-    teamMemberFields: {
-      memberRole: "Vice President",
-      memberBio:
-        "Junior in Social Work, dedicated to community outreach and support.",
-    },
-  },
-  {
-    title: "Jordan Lee",
-    slug: "jordan-lee",
-    featuredImage: null,
-    teamMemberFields: {
-      memberRole: "Events Coordinator",
-      memberBio:
-        "Sophomore in Education, organizing workshops and awareness events.",
-    },
-  },
-];
-
 export default async function AboutPage() {
   // ── Fetch team members from WordPress ──
-  let teamMembers: TeamMember[] = [];
+  // No try/catch on purpose. If WordPress is down, this throws, and Next.js
+  // keeps serving the last good version of this page instead of saving a
+  // broken one. At build time, the build fails, so Vercel keeps the
+  // previous deployment live.
+  const data = await fetchGraphQL<{
+    teamMembers: { nodes: TeamMember[] } | null;
+  }>(GET_TEAM_MEMBERS, {}, ["team"]);
 
-  try {
-    const data = await fetchGraphQL<{ teamMembers: { nodes: TeamMember[] } }>(
-      GET_TEAM_MEMBERS
-    );
-    teamMembers = data.teamMembers.nodes;
-  } catch {
-    // WordPress CPT not set up yet — will show placeholders
-  }
-
-  const displayMembers =
-    teamMembers.length > 0 ? teamMembers : placeholderMembers;
+  // WordPress answered but has no team members published → empty state below.
+  const teamMembers = data.teamMembers?.nodes ?? [];
 
   return (
     <>
@@ -115,11 +79,16 @@ export default async function AboutPage() {
           <h2 className="text-center font-serif text-3xl font-bold text-gray-900">
             Leadership Team
           </h2>
-          <div className="mt-10 grid grid-cols-1 gap-6 md:grid-cols-3">
-            {displayMembers.map((member) => (
-              <TeamMemberCard key={member.slug} member={member} />
-            ))}
-          </div>
+          {teamMembers.length > 0 ? (
+            <div className="mt-10 grid grid-cols-1 gap-6 md:grid-cols-3">
+              {teamMembers.map((member) => (
+                <TeamMemberCard key={member.slug} member={member} />
+              ))}
+            </div>
+          ) : (
+            // Honest empty state: says nothing we don't actually know
+            <EmptyState message="This year's leadership team hasn't been posted yet." />
+          )}
         </div>
       </section>
 

@@ -11,9 +11,12 @@
  *   uses "dynamic rendering" — it fetches the data on first request,
  *   generates the page, then caches it for future visitors.
  *
- * - On-demand revalidation via the "stories" cache tag means: when you
- *   edit or delete a story in WordPress, the webhook fires and this page
- *   is rebuilt instantly.
+ * - Refreshing: fetches here are tagged "stories", so the "stories"
+ *   webhook refreshes every story page too (see lib/graphql.ts).
+ *
+ * - Outages: there's no try/catch here on purpose. If WordPress is down,
+ *   the fetch throws and Next.js keeps serving the last good version of
+ *   the page. notFound() only runs when WordPress answers "no such story".
  */
 
 import Link from "next/link";
@@ -47,18 +50,15 @@ function getCategoryColor(category: string) {
  * on the first request (ISR fallback behavior).
  */
 export async function generateStaticParams() {
-  try {
-    const data = await fetchGraphQL<{ allStory: { nodes: { slug: string }[] } }>(
-      GET_ALL_STORIES
-    );
-    return data.allStory.nodes.map((story) => ({
-      slug: story.slug,
-    }));
-  } catch {
-    // If WordPress isn't set up yet, return empty array
-    // (no pages pre-built, but they'll still work on-demand)
-    return [];
-  }
+  // No try/catch: if WordPress is down at build time, the build fails and
+  // Vercel keeps the previous deployment, instead of shipping zero stories.
+  const data = await fetchGraphQL<{
+    allStory: { nodes: { slug: string }[] } | null;
+  }>(GET_ALL_STORIES, {}, ["stories"]);
+
+  return (data.allStory?.nodes ?? []).map((story) => ({
+    slug: story.slug,
+  }));
 }
 
 interface StoryPageProps {
@@ -68,18 +68,14 @@ interface StoryPageProps {
 export default async function StoryPage({ params }: StoryPageProps) {
   const { slug } = await params;
 
-  let story: Story | null = null;
+  const data = await fetchGraphQL<{ story: Story | null }>(
+    GET_STORY_BY_SLUG,
+    { slug },
+    ["stories"]
+  );
+  const story = data.story;
 
-  try {
-    const data = await fetchGraphQL<{ story: Story | null }>(
-      GET_STORY_BY_SLUG,
-      { slug }
-    );
-    story = data.story;
-  } catch {
-    // Story not found or WordPress CPT not set up yet
-  }
-
+  // WordPress answered, but there's no story with this slug → real 404.
   if (!story) {
     notFound();
   }

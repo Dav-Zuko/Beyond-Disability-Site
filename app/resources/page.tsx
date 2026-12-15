@@ -18,92 +18,19 @@ import { fetchGraphQL } from "@/lib/graphql";
 import { GET_ALL_RESOURCES } from "@/lib/queries";
 import type { Resource } from "@/lib/types";
 import HeroBanner from "@/components/HeroBanner";
+import EmptyState from "@/components/EmptyState";
 import ResourceFilter from "@/components/ResourceFilter";
 
-// ── Placeholder resources (shown until WordPress CPT is set up) ──
-const placeholderResources: Resource[] = [
-  {
-    title: "GCSC Student Accessibility Services",
-    slug: "gcsc-accessibility",
-    resourceFields: {
-      resourceDescription:
-        "On-campus support including accommodations, assistive technology, and academic support.",
-      resourceUrl: "#",
-      resourceCategory: "On-Campus",
-      resourceIcon: "accessibility",
-    },
-  },
-  {
-    title: "Academic Support Center",
-    slug: "academic-support",
-    resourceFields: {
-      resourceDescription:
-        "Tutoring, study skills workshops, and academic coaching for all students.",
-      resourceUrl: "#",
-      resourceCategory: "On-Campus",
-      resourceIcon: "accessibility",
-    },
-  },
-  {
-    title: "Bay County Disability Resource Center",
-    slug: "bay-county-drc",
-    resourceFields: {
-      resourceDescription:
-        "Local advocacy, information, and referral services for individuals with disabilities.",
-      resourceUrl: "#",
-      resourceCategory: "Community",
-      resourceIcon: "document",
-    },
-  },
-  {
-    title: "ARC of the Bay",
-    slug: "arc-of-bay",
-    resourceFields: {
-      resourceDescription:
-        "Community-based services supporting individuals with developmental disabilities.",
-      resourceUrl: "#",
-      resourceCategory: "Community",
-      resourceIcon: "heart",
-    },
-  },
-  {
-    title: "Division of Vocational Rehabilitation",
-    slug: "dvr",
-    resourceFields: {
-      resourceDescription:
-        "Statewide employment services, job training, and career development programs.",
-      resourceUrl: "#",
-      resourceCategory: "Vocational",
-      resourceIcon: "building",
-    },
-  },
-  {
-    title: "CareerSource Gulf Coast",
-    slug: "careersource",
-    resourceFields: {
-      resourceDescription:
-        "Job placement assistance, resume help, and career counseling services.",
-      resourceUrl: "#",
-      resourceCategory: "Vocational",
-      resourceIcon: "career",
-    },
-  },
-];
-
 export default async function ResourcesPage() {
-  let resources: Resource[] = [];
+  // ── Fetch resources from WordPress ──
+  // No try/catch on purpose. If WordPress is down, this throws, and Next.js
+  // keeps serving the last good version of this page (see app/about/page.tsx).
+  const data = await fetchGraphQL<{
+    resources: { nodes: Resource[] } | null;
+  }>(GET_ALL_RESOURCES, {}, ["resources"]);
 
-  try {
-    const data = await fetchGraphQL<{ resources: { nodes: Resource[] } }>(
-      GET_ALL_RESOURCES
-    );
-    resources = data.resources.nodes;
-  } catch {
-    // WordPress CPT not set up yet — will show placeholders
-  }
-
-  const displayResources =
-    resources.length > 0 ? resources : placeholderResources;
+  // WordPress answered but has no resources published → empty state below.
+  const resources = data.resources?.nodes ?? [];
 
   return (
     <>
@@ -113,7 +40,17 @@ export default async function ResourcesPage() {
       />
 
       <section className="mx-auto max-w-7xl px-6 py-16">
-        <ResourceFilter resources={displayResources} />
+        {resources.length > 0 ? (
+          <ResourceFilter resources={resources} />
+        ) : (
+          // Page-level empty state: nothing posted at all. Showing filter tabs
+          // here would wrongly suggest only one category is empty.
+          <EmptyState
+            title="No resources posted yet"
+            message="Looking for support or a service on or off campus? Reach out and we'll point you in the right direction."
+            action={{ href: "/contact", label: "Contact the club" }}
+          />
+        )}
       </section>
     </>
   );

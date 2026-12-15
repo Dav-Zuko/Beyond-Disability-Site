@@ -5,8 +5,8 @@
  * This fetches data from WordPress — whichever story is most recent
  * (or marked as featured) will appear here.
  *
- * If no stories exist in WordPress yet, we show placeholder content
- * so the page doesn't break while you're setting up WordPress.
+ * Only rendered when WordPress actually has a story to feature. The
+ * homepage skips this section otherwise (no invented fallback content).
  */
 
 import Image from "next/image";
@@ -15,17 +15,14 @@ import { ImageIcon } from "lucide-react";
 import type { Story } from "@/lib/types";
 
 interface FeaturedStoryProps {
-  story: Story | null;
+  story: Story;
 }
 
 export default function FeaturedStory({ story }: FeaturedStoryProps) {
-  // Fallback content shown when no stories exist in WordPress yet
-  const title = story?.title ?? "Breaking Barriers: How Our Club Changed My College Experience";
-  const excerpt =
-    story?.storyFields?.storyExcerpt ??
-    "Meet Sarah, a sophomore at GCSC who discovered a supportive community that helped her navigate campus resources and connect with life-changing opportunities. Her journey from uncertainty to empowerment showcases the impact of our club's mission.";
-  const slug = story?.slug ?? "#";
-  const image = story?.featuredImage?.node;
+  const title = story.title;
+  const excerpt = story.storyFields?.storyExcerpt ?? "";
+  const slug = story.slug;
+  const image = story.featuredImage?.node;
 
   return (
     <section className="mx-auto max-w-7xl px-6 py-16">

@@ -5,10 +5,13 @@
  * and re-fetches when revalidation is triggered (ISR).
  *
  * CACHING STRATEGY:
- * - Each fetch call includes cache tags (e.g., ["stories"])
- * - When WordPress content changes, the webhook hits /api/revalidate
- * - That calls revalidateTag("stories"), which rebuilds THIS page
+ * - The "stories" and "events" webhooks hit /api/revalidate, which calls
+ *   revalidatePath("/") to rebuild THIS page
  * - Fallback: time-based revalidation every 60 seconds
+ *
+ * OUTAGES: no try/catch on purpose. If WordPress is down, the fetches
+ * throw and Next.js keeps serving the last good version of this page.
+ * Empty results (nothing published) get honest empty states instead.
  *
  * Sections (matching the Lovable design):
  * 1. Hero — dark navy with club name and mission
@@ -21,139 +24,29 @@
 import { fetchGraphQL } from "@/lib/graphql";
 import { GET_FEATURED_STORY, GET_RECENT_STORIES, GET_ALL_EVENTS } from "@/lib/queries";
 import type { Story, Event } from "@/lib/types";
+import { getUpcomingEvents } from "@/lib/events";
 import FeaturedStory from "@/components/FeaturedStory";
 import StoryCard from "@/components/StoryCard";
 import EventCard from "@/components/EventCard";
 import Link from "next/link";
 import ResourceCard from "@/components/ResourceCard";
 import SurveyAnnouncement from "@/components/SurveyAnnouncement";
-
-// ── Placeholder data (shown until WordPress CPTs are set up) ──
-
-const placeholderStories: Story[] = [
-  {
-    title: "Navigating Campus Life with Confidence",
-    slug: "navigating-campus-life",
-    date: "2025-03-15T00:00:00",
-    content: "",
-    featuredImage: null,
-    storyFields: {
-      storyCategory: "Tips",
-      storyAuthorName: "Emily Rodriguez",
-      storyExcerpt:
-        "Discover how our peer mentorship program helps students build independence and succeed academically.",
-      storyFeatured: false,
-    },
-  },
-  {
-    title: "Technology Tools That Make a Difference",
-    slug: "technology-tools",
-    date: "2025-03-10T00:00:00",
-    content: "",
-    featuredImage: null,
-    storyFields: {
-      storyCategory: "Resources",
-      storyAuthorName: "Marcus Thompson",
-      storyExcerpt:
-        "Explore the assistive technologies available to students and how they enhance learning experiences.",
-      storyFeatured: false,
-    },
-  },
-  {
-    title: "From Student to Advocate",
-    slug: "student-to-advocate",
-    date: "2025-03-05T00:00:00",
-    content: "",
-    featuredImage: null,
-    storyFields: {
-      storyCategory: "Inspiration",
-      storyAuthorName: "Jessica Chen",
-      storyExcerpt:
-        "Learn how club members are making an impact by raising awareness and promoting inclusion on campus.",
-      storyFeatured: false,
-    },
-  },
-];
-
-const placeholderEvents: Event[] = [
-  {
-    title: "Monthly Club Meeting",
-    slug: "monthly-meeting",
-    eventFields: {
-      eventDate: "March 25, 2025",
-      eventStartTime: "5:00 PM",
-      eventEndTime: "6:30 PM",
-      eventLocation: "Student Center, Room 204",
-      eventDescription:
-        "Join us for our regular meeting to discuss upcoming initiatives and connect with fellow members.",
-    },
-  },
-  {
-    title: "Accessibility Workshop",
-    slug: "accessibility-workshop",
-    eventFields: {
-      eventDate: "April 2, 2025",
-      eventStartTime: "3:00 PM",
-      eventEndTime: "5:00 PM",
-      eventLocation: "Library Conference Room",
-      eventDescription:
-        "Learn about assistive technologies and resources available to students on campus.",
-    },
-  },
-  {
-    title: "Community Awareness Day",
-    slug: "community-awareness-day",
-    eventFields: {
-      eventDate: "April 15, 2025",
-      eventStartTime: "10:00 AM",
-      eventEndTime: "2:00 PM",
-      eventLocation: "Campus Quad",
-      eventDescription:
-        "Join us for an outdoor event promoting disability awareness and inclusion in our community.",
-    },
-  },
-];
+import EmptyState from "@/components/EmptyState";
 
 export default async function HomePage() {
-  let featuredStory: Story | null = null;
-  let recentStories: Story[] = [];
-  let events: Event[] = [];
+  // The three fetches don't depend on each other, so run them at the same
+  // time. If any one fails, the whole page throws (see OUTAGES above).
+  const [featuredData, recentData, eventsData] = await Promise.all([
+    fetchGraphQL<{ allStory: { nodes: Story[] } | null }>(GET_FEATURED_STORY, {}, ["stories"]),
+    fetchGraphQL<{ allStory: { nodes: Story[] } | null }>(GET_RECENT_STORIES, {}, ["stories"]),
+    fetchGraphQL<{ events: { nodes: Event[] } | null }>(GET_ALL_EVENTS, {}, ["events"]),
+  ]);
 
-  try {
-    const storyData = await fetchGraphQL<{ allStory: { nodes: Story[] } }>(
-      GET_FEATURED_STORY
-    );
-    featuredStory = storyData.allStory.nodes[0] ?? null;
-  } catch {
-    // WordPress CPT not set up yet — will show placeholder
-  }
+  const featuredStory = featuredData.allStory?.nodes[0] ?? null;
+  const recentStories = recentData.allStory?.nodes ?? [];
 
-  try {
-    const storiesData = await fetchGraphQL<{ allStory: { nodes: Story[] } }>(
-      GET_RECENT_STORIES
-    );
-    recentStories = storiesData.allStory.nodes;
-  } catch {
-    // WordPress CPT not set up yet — will show placeholders
-  }
-
-  try {
-    const eventsData = await fetchGraphQL<{ events: { nodes: Event[] } }>(
-      GET_ALL_EVENTS
-    );
-    events = eventsData.events.nodes;
-  } catch {
-    // WordPress CPT not set up yet — will show placeholders
-  }
-
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  const displayStories = recentStories.length > 0 ? recentStories : placeholderStories;
-  const displayEvents = (events.length > 0 ? events : placeholderEvents).filter((event) => {
-    const raw = event.eventFields.eventDate;
-    const eventDay = new Date(/^\d{4}-\d{2}$/.test(raw) ? raw + "T00:00:00" : raw);
-    return !isNaN(eventDay.getTime()) && eventDay >= today;
-  });
+  // Future events only, soonest first (logic lives in lib/events.ts)
+  const upcomingEvents = getUpcomingEvents(eventsData.events?.nodes ?? []);
 
   return (
     <>
@@ -179,7 +72,8 @@ export default async function HomePage() {
       {/* ═══════════════════════════════════════════
           SECTION 2: FEATURED STORY
           ═══════════════════════════════════════════ */}
-      <FeaturedStory story={featuredStory} />
+      {/* Skipped entirely when there's no story to feature */}
+      {featuredStory && <FeaturedStory story={featuredStory} />}
 
       {/* ═══════════════════════════════════════════
           SECTION 3: QUICK ACCESS RESOURCES
@@ -223,11 +117,15 @@ export default async function HomePage() {
         <h2 className="font-serif text-3xl font-bold text-gray-900">
           Recent Stories
         </h2>
-        <div className="mt-8 grid grid-cols-1 gap-6 md:grid-cols-3">
-          {displayStories.map((story) => (
-            <StoryCard key={story.slug} story={story} />
-          ))}
-        </div>
+        {recentStories.length > 0 ? (
+          <div className="mt-8 grid grid-cols-1 gap-6 md:grid-cols-3">
+            {recentStories.map((story) => (
+              <StoryCard key={story.slug} story={story} />
+            ))}
+          </div>
+        ) : (
+          <EmptyState align="left" message="Stories haven't been posted yet." />
+        )}
       </section>
 
       {/* ═══════════════════════════════════════════
@@ -237,11 +135,20 @@ export default async function HomePage() {
         <h2 className="font-serif text-3xl font-bold text-gray-900">
           Upcoming Events
         </h2>
-        <div className="mt-8 space-y-6">
-          {displayEvents.map((event) => (
-            <EventCard key={event.slug} event={event} />
-          ))}
-        </div>
+        {upcomingEvents.length > 0 ? (
+          <div className="mt-8 space-y-6">
+            {upcomingEvents.map((event) => (
+              <EventCard key={event.slug} event={event} />
+            ))}
+          </div>
+        ) : (
+          // Honest empty state that points to a real, useful page
+          <EmptyState
+            align="left"
+            message="No upcoming events are posted right now."
+            action={{ href: "/events", label: "See the club calendar" }}
+          />
+        )}
       </section>
     </>
   );
